@@ -8,14 +8,18 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
-- `.olignore` lines starting with `!` include files again that earlier lines exclude, as in `.gitignore`; the last
-  matching line decides, and `\!` matches a literal `!`. For example, `*` followed by `!main.tex` syncs only
-  `main.tex` (#72).
+- `.olignore` lines starting with `!` include files again that earlier lines exclude (the only `.gitignore` syntax
+  `.olignore` follows); the last matching line decides, and `\!` matches a literal `!`. For example, `*` followed by
+  `!main.tex` syncs only `main.tex` (#72).
 
 ### Changed
 
-- `.olignore` applies to files on Overleaf too: excluded files are no longer downloaded (`-r` and two-way sync), and
-  `-l` no longer offers to delete them on Overleaf. Their sync history is kept (#72).
+- **If you already have an `.olignore`:** it now applies to files on Overleaf too. Files it excludes are no longer
+  downloaded (`-r` and two-way sync), even ones a collaborator added (e.g. `*.pdf` now also skips
+  `figures/plot.pdf`), and `-l` no longer offers to delete them on Overleaf. Each sync lists the files on Overleaf
+  that `.olignore` excludes. Their sync history is kept while the file exists on either side (#72).
+- `.olignore` patterns ignore case, so `chapters/*` also covers a `Chapters/` folder on Overleaf. Trailing whitespace
+  in a line is ignored, and the file is read as UTF-8 with or without a byte order mark (#72).
 
 ## [2.0.1] - 2026-10-28
 
