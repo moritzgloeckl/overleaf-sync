@@ -113,7 +113,7 @@ Syncing files between [local] and [remote]
 
 ### Excluding files (`.olignore`)
 
-Put [`fnmatch`](https://docs.python.org/3/library/fnmatch.html) patterns, one per line, into a file called `.olignore` in the sync folder to keep local files off Overleaf, e.g. build output:
+Put [`fnmatch`](https://docs.python.org/3/library/fnmatch.html) patterns, one per line, into a file called `.olignore` in the sync folder to leave files out of the sync, e.g. build output. Excluded files are left alone on both sides: they are neither uploaded nor downloaded, `-l` and `-r` don't offer to delete them, and their sync history is kept for when you include them again. Excluded files that exist on Overleaf are listed at the start of each sync.
 
 ```
 *.aux
@@ -121,7 +121,27 @@ Put [`fnmatch`](https://docs.python.org/3/library/fnmatch.html) patterns, one pe
 out/*
 ```
 
-To exclude a folder, use `folder/*` (not `folder/`). Patterns starting with `./` work too. Files and folders starting with a dot (like `.olauth`, `.olsync-state.json` or `.git`) are never uploaded.
+Each pattern is matched against the whole path relative to the sync folder, ignoring case, and `*` also matches `/`:
+
+- `*.log` matches `main.log` and `out/main.log`, but `main.tex` only matches `main.tex` itself, not `chapters/main.tex`.
+- To exclude a folder, use `folder/*` (not `folder/`).
+- Patterns starting with `./` work too; a leading `/` doesn't.
+- Trailing spaces are ignored. The file is read as UTF-8, with or without a byte order mark.
+
+Files and folders starting with a dot (like `.olauth`, `.olsync-state.json` or `.git`) are never uploaded.
+
+A line starting with `!` includes files again that earlier lines exclude, and the last matching line decides; this is the only part of the `.gitignore` syntax that `.olignore` follows. To sync only `main.tex` and the chapters, but not the drafts among them:
+
+```
+*
+!main.tex
+!chapters/*
+chapters/drafts/*
+```
+
+Use `\!` for a file name that starts with `!`.
+
+`-l` doesn't delete excluded files on Overleaf either. If build files reached Overleaf before you excluded them, delete them in the Overleaf editor.
 
 ## Other commands
 

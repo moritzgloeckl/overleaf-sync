@@ -8,6 +8,7 @@ from click.testing import CliRunner
 
 from olsync import auth as olauth
 from olsync import olsync as cli
+from olsync import syncstate
 
 
 def make_zip(files):
@@ -136,6 +137,127 @@ def test_olignore_notice_is_printed_once(workdir, mode):
         (workdir / f"f{i}.tex").write_bytes(b"x")
     result = run(*mode)
     assert result.output.count(".olignore: using") == 1
+
+
+@pytest.mark.parametrize("mode", [["-r"], []], ids=["remote-only", "two-way"])
+def test_olignore_excludes_remote_files_from_download(workdir, mode):
+    # #72: .olignore applies to both sides
+    (workdir / ".olignore").write_text("*.log\n")
+    FakeClient.remote = {"main.tex": b"x", "notes.log": b"x"}
+    run(*mode)
+    assert (workdir / "main.tex").exists()
+    assert not (workdir / "notes.log").exists()
+
+
+def test_olignore_selects_a_single_file_in_two_way_sync(workdir):
+    (workdir / ".olignore").write_text("*\n!main.tex\n")
+    FakeClient.remote = {"main.tex": b"x", "chapters/intro.tex": b"x"}
+    (workdir / "local.tex").write_bytes(b"x")
+    run()
+    assert (workdir / "main.tex").exists()
+    assert not (workdir / "chapters").exists()
+    assert FakeClient.instances[0].uploaded == []
+
+
+def test_two_way_sync_leaves_ignored_files_that_differ_alone(workdir):
+    (workdir / ".olignore").write_text("*.log\n")
+    FakeClient.remote = {"main.log": b"remote"}
+    (workdir / "main.log").write_bytes(b"local")
+    result = run()
+    assert "Conflict" not in result.output
+    assert (workdir / "main.log").read_bytes() == b"local"
+    assert FakeClient.instances[0].uploaded == []
+
+
+def test_local_only_does_not_offer_to_delete_ignored_remote_files(workdir):
+    (workdir / ".olignore").write_text("*.log\n")
+    FakeClient.remote = {"notes.log": b"x", "gone.tex": b"x"}
+    run("-l", input="d\nd\n")
+    assert FakeClient.instances[0].deleted == ["gone.tex"]
+
+
+def test_sync_history_of_ignored_files_is_kept(workdir):
+    FakeClient.remote = {"main.log": b"v1"}
+    run()
+    (workdir / ".olignore").write_text("*.log\n")
+    run()
+    (workdir / ".olignore").unlink()
+    FakeClient.remote = {"main.log": b"v2"}
+    result = run()
+    # Only the remote side changed since the recorded sync: no conflict
+    assert "Conflict" not in result.output
+    assert (workdir / "main.log").read_bytes() == b"v2"
+
+
+def sync_state():
+    return syncstate.load_state(".", "https://www.overleaf.com", "p1")
+
+
+@pytest.mark.parametrize("mode", [["-r"], ["-l"], []], ids=["remote-only", "local-only", "two-way"])
+def test_ignored_files_get_no_new_sync_history(workdir, mode):
+    (workdir / ".olignore").write_text("*.log\n")
+    FakeClient.remote = {"main.log": b"x"}
+    (workdir / "main.log").write_bytes(b"x")
+    run(*mode)
+    assert "main.log" not in sync_state()
+
+
+@pytest.mark.parametrize("mode", [["-r"], ["-l"], []], ids=["remote-only", "local-only", "two-way"])
+def test_history_of_ignored_files_is_dropped_once_gone_on_both_sides(workdir, mode):
+    FakeClient.remote = {"main.log": b"x"}
+    run()
+    assert "main.log" in sync_state()
+    (workdir / ".olignore").write_text("*.log\n")
+    (workdir / "main.log").unlink()
+    FakeClient.remote = {}
+    run(*mode)
+    assert "main.log" not in sync_state()
+
+
+@pytest.mark.parametrize("mode", [["-r"], ["-l"], []], ids=["remote-only", "local-only", "two-way"])
+def test_history_of_ignored_files_is_kept_while_on_one_side(workdir, mode):
+    FakeClient.remote = {"main.log": b"v1"}
+    run()
+    recorded = sync_state()["main.log"]
+    (workdir / ".olignore").write_text("*.log\n")
+    (workdir / "main.log").write_bytes(b"local edit")
+    FakeClient.remote = {}
+    run(*mode)
+    assert sync_state()["main.log"] == recorded
+
+
+def test_remote_and_local_only_sees_the_local_changes_of_the_remote_pass(workdir):
+    # The -l pass must list the local files after the -r pass: here -r deletes old.tex and downloads new.tex
+    FakeClient.remote = {"new.tex": b"x"}
+    (workdir / "old.tex").write_bytes(b"x")
+    result = CliRunner().invoke(cli.main, ["-r", "-l"], input="d\n")
+    assert result.exit_code == 0, result.output
+    assert not (workdir / "old.tex").exists()
+    assert FakeClient.instances[0].uploaded == []
+    assert FakeClient.instances[0].deleted == []
+
+
+@pytest.mark.parametrize("mode", [["-r"], []], ids=["remote-only", "two-way"])
+def test_olignore_matches_folders_whose_case_differs_on_overleaf(workdir, mode):
+    # Overleaf (and macOS / Windows disks) treat Chapters/ and chapters/ as the same folder
+    (workdir / ".olignore").write_text("chapters/*\n")
+    (workdir / "chapters").mkdir()
+    (workdir / "chapters" / "intro.tex").write_bytes(b"local")
+    FakeClient.remote = {"Chapters/intro.tex": b"remote"}
+    result = CliRunner().invoke(cli.main, mode)
+    assert result.exit_code == 0, result.output
+    assert "Conflict" not in result.output
+    assert [p.read_bytes() for p in workdir.rglob("*.tex")] == [b"local"]
+
+
+@pytest.mark.parametrize("mode", [["-r"], ["-l"], []], ids=["remote-only", "local-only", "two-way"])
+def test_ignored_remote_files_are_listed(workdir, mode):
+    (workdir / ".olignore").write_text("*.pdf\n")
+    FakeClient.remote = {"main.tex": b"x", "figures/plot.pdf": b"x"}
+    (workdir / "main.tex").write_bytes(b"x")
+    result = run(*mode)
+    assert "excluded by .olignore" in result.output
+    assert "\tfigures/plot.pdf" in result.output
 
 
 def test_project_name_option_overrides_folder_name(workdir):

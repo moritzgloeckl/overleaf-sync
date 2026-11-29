@@ -120,8 +120,9 @@ def configure_console():
     "olignore_path",
     default=".olignore",
     type=click.Path(exists=False),
-    help="Path to the .olignore file (relative to the sync path): fnmatch patterns of local files that are never "
-    "uploaded, e.g. `*.log` or `out/*`.",
+    help="Path to the .olignore file (relative to the sync path): fnmatch patterns, matched against the whole path "
+    "ignoring case, of files that are never synced in either direction, e.g. `*.log` or `out/*`; `!pattern` includes "
+    "files again.",
 )
 @server_option
 @click.option("-v", "--verbose", "verbose", is_flag=True, help="Enable extended error logging.")
@@ -164,20 +165,25 @@ def main(ctx, local, remote, project_name, auth_file, legacy_auth_file, sync_pat
             verbose,
         )
 
+        # .olignore is read once per sync (#60); ignored files are left alone on both sides (#72)
+        olignore = load_olignore(olignore_path)
+        remote_files = remote_file_list(zip_file, olignore)
+        echo_ignored_remote_files(zip_file, remote_files)
+
         if not (local or remote):
-            two_way_sync(overleaf_client, project, project_infos, zip_file, olignore_path, verbose)
+            two_way_sync(overleaf_client, project, project_infos, zip_file, olignore, verbose)
             return
 
         sync = False  # -l and -r below sync in one direction only
         state = load_sync_state(overleaf_client.base_url, project["id"])
         uploaded = {}
+        remote_file_set = set(remote_files)
 
         def upload(name):
             uploaded[name] = upload_file(overleaf_client, project, project_infos, name)
 
         if remote:
-            remote_files = zip_file.namelist()
-            deleted_files = [] if sync else [f for f in olignore_keep_list(olignore_path) if f not in remote_files]
+            deleted_files = [] if sync else [f for f in olignore_keep_list(olignore) if f not in remote_file_set]
             written = sync_func(
                 files_from=remote_files,
                 deleted_files=deleted_files,
@@ -193,18 +199,19 @@ def main(ctx, local, remote, project_name, auth_file, legacy_auth_file, sync_pat
                 to_name="local",
                 verbose=verbose,
             )
-            record_state(overleaf_client, project, zip_file, state, written["to"], uploaded=uploaded)
+            record_state(overleaf_client, project, zip_file, olignore, state, written["to"], uploaded=uploaded)
         if local:
-            # Computed once (#60)
-            local_files = olignore_keep_list(olignore_path)
-            deleted_files = [] if sync else [f for f in zip_file.namelist() if f not in local_files]
+            # Listed after the -r pass, which may have deleted or downloaded local files
+            local_files = olignore_keep_list(olignore)
+            local_file_set = set(local_files)
+            deleted_files = [] if sync else [f for f in remote_files if f not in local_file_set]
             written = sync_func(
                 files_from=local_files,
                 deleted_files=deleted_files,
                 create_file_at_to=upload,
                 delete_file_at_to=lambda name: overleaf_client.delete_file(project["id"], project_infos, name),
                 create_file_at_from=lambda name: write_file(name, zip_file.read(name)),
-                from_exists_in_to=lambda name: name in zip_file.namelist(),
+                from_exists_in_to=lambda name: name in remote_file_set,
                 from_equal_to_to=lambda name: open(name, "rb").read() == zip_file.read(name),
                 to_unchanged_since_last_sync=lambda name: unchanged_since_last_sync(
                     state, name, "remote", zip_file.read(name)
@@ -213,7 +220,7 @@ def main(ctx, local, remote, project_name, auth_file, legacy_auth_file, sync_pat
                 to_name="remote",
                 verbose=verbose,
             )
-            record_state(overleaf_client, project, zip_file, state, written["to"], uploaded=uploaded)
+            record_state(overleaf_client, project, zip_file, olignore, state, written["to"], uploaded=uploaded)
 
 
 @main.command()
@@ -490,15 +497,17 @@ def unchanged_since_last_sync(state, path, side, content):
     return state.get(path, {}).get(side) == syncstate.file_hash(content)
 
 
-def record_state(overleaf_client, project, zip_file, state, synced, uploaded):
+def record_state(overleaf_client, project, zip_file, olignore, state, synced, uploaded):
     """
     Record the sync state after a one-way sync (-l/-r): transferred files get the hashes of the bytes that were sent or
     written, so edits made during the sync stay pending; files identical on both sides get their current hashes; other
     files (e.g. skipped ones) keep their previous state. After uploads, the uploaded files are read from the project
-    again, so that Overleaf's own changes to them are not mistaken for remote edits later.
-    Params: synced, the paths written on the target side; uploaded, {path: hash of the uploaded bytes}
+    again, so that Overleaf's own changes to them are not mistaken for remote edits later. Files excluded by .olignore
+    keep their previous state (ignored_history).
+    Params: olignore, the rules from read_olignore; synced, the paths written on the target side; uploaded, {path: hash
+    of the uploaded bytes}
     """
-    remote = {name: syncstate.file_hash(zip_file.read(name)) for name in zip_file.namelist() if not name.endswith("/")}
+    remote = {name: syncstate.file_hash(zip_file.read(name)) for name in remote_file_list(zip_file, olignore)}
     if uploaded:
         previous_remote = remote.copy()
         try:
@@ -517,7 +526,7 @@ def record_state(overleaf_client, project, zip_file, state, synced, uploaded):
             remote = previous_remote
             remote.update(uploaded)
     new_state = {}
-    for path in sorted(set(remote) | set(state)):
+    for path in sorted(set(remote) | {path for path in state if not is_ignored(path, olignore)}):
         on_both_sides = path in remote and os.path.isfile(path)
         if on_both_sides:
             local = syncstate.file_hash(read_file(path))
@@ -529,14 +538,16 @@ def record_state(overleaf_client, project, zip_file, state, synced, uploaded):
                 continue
         if path in state and (path in remote or os.path.isfile(path)):
             new_state[path] = state[path]
+    new_state.update(ignored_history(state, olignore, zip_file))
     syncstate.save_state(".", overleaf_client.base_url, project["id"], new_state)
 
 
-def two_way_sync(overleaf_client, project, project_infos, zip_file, olignore_path, verbose=False):
+def two_way_sync(overleaf_client, project, project_infos, zip_file, olignore, verbose=False):
     """
     Two-way sync that decides per file, based on the state of the last sync (see syncstate.py), instead of the
     project-wide lastUpdated timestamp. Changes on one side are synced; files changed on both sides, or differing
-    without sync history, are only overwritten after asking.
+    without sync history, are only overwritten after asking. Files excluded by .olignore are left alone on both sides.
+    Params: olignore, the rules from read_olignore
     """
 
     def read(path):
@@ -544,9 +555,9 @@ def two_way_sync(overleaf_client, project, project_infos, zip_file, olignore_pat
             return f.read()
 
     server = overleaf_client.base_url
-    remote_content = {name: zip_file.read(name) for name in zip_file.namelist() if not name.endswith("/")}
+    remote_content = {name: zip_file.read(name) for name in remote_file_list(zip_file, olignore)}
     # Local candidates: files allowed by .olignore, plus local copies of remote files (to compare them)
-    local_paths = set(olignore_keep_list(olignore_path)) | {name for name in remote_content if os.path.isfile(name)}
+    local_paths = set(olignore_keep_list(olignore)) | {name for name in remote_content if os.path.isfile(name)}
     local = {path: syncstate.file_hash(read(path)) for path in local_paths}
     remote = {name: syncstate.file_hash(content) for name, content in remote_content.items()}
     state = load_sync_state(server, project["id"])
@@ -626,6 +637,7 @@ def two_way_sync(overleaf_client, project, project_infos, zip_file, olignore_pat
                 "local": local[path],
                 "remote": remote[path],
             }
+    new_state.update(ignored_history(state, olignore, zip_file))
     syncstate.save_state(".", server, project["id"], new_state)
 
     click.echo("")
@@ -778,28 +790,109 @@ def execute_action(action, progress_message, success_message, fail_message, verb
         return success
 
 
-def olignore_keep_list(olignore_path):
+def load_olignore(olignore_path):
     """
-    The list of files to keep synced, with support for sub-folders.
-    Should only be called when syncing from local to remote.
+    Read the .olignore file once per sync and say whether it is used
+    Params: olignore_path, relative to the sync folder
+    Returns: the rules from read_olignore
     """
-    # get list of files recursively (ignore .* files)
-    files = glob.glob("**", recursive=True)
-
     click.echo("=" * 40)
     if not os.path.isfile(olignore_path):
         click.echo("\nNotice: .olignore file does not exist, will sync all items.")
-        keep_list = files
     else:
         click.echo("\n.olignore: using %s to filter items" % olignore_path)
-        with open(olignore_path, "r") as f:
-            # "./main.tex" and "main.tex" mean the same file, matched paths have no "./" prefix (#72)
-            ignore_pattern = [pattern.removeprefix("./") for pattern in f.read().splitlines()]
+    return read_olignore(olignore_path)
 
-        keep_list = [f for f in files if not any(fnmatch.fnmatch(f, ignore) for ignore in ignore_pattern)]
 
-    keep_list = [Path(item).as_posix() for item in keep_list if not os.path.isdir(item)]
-    return keep_list
+def read_olignore(olignore_path):
+    """
+    Read the rules of the .olignore file: UTF-8, with or without a byte order mark (Notepad writes one); trailing
+    whitespace is not part of a pattern
+    Params: olignore_path, relative to the sync folder
+    Returns: (negated, pattern) tuples from parse_olignore_line in file order, empty if there is no .olignore file
+    """
+    if not os.path.isfile(olignore_path):
+        return []
+    with open(olignore_path, "r", encoding="utf-8-sig") as f:
+        return [parse_olignore_line(line.rstrip()) for line in f.read().splitlines()]
+
+
+def olignore_keep_list(rules):
+    """
+    The local files to sync: the files in the sync folder and its sub-folders that .olignore doesn't exclude; glob
+    skips dotfiles and hidden folders (so .olauth and .olsync-state.json are never uploaded)
+    Params: rules, from read_olignore
+    Returns: the paths, relative to the sync folder, with forward slashes
+    """
+    files = [Path(item).as_posix() for item in glob.glob("**", recursive=True) if not os.path.isdir(item)]
+    return [f for f in files if not is_ignored(f, rules)]
+
+
+def remote_file_list(zip_file, rules):
+    """
+    The files on Overleaf to sync: the files in the project zip that .olignore doesn't exclude, the same for every
+    sync mode
+    Params: zip_file, the project zip; rules, from read_olignore
+    Returns: the paths in the zip, without its folder entries
+    """
+    return [name for name in zip_file.namelist() if not name.endswith("/") and not is_ignored(name, rules)]
+
+
+def echo_ignored_remote_files(zip_file, remote_files):
+    """
+    List the files on Overleaf that .olignore excludes, so that a pattern meant for local files doesn't silently stop
+    downloads (#72)
+    Params: zip_file, the project zip; remote_files, the files to sync from remote_file_list
+    """
+    synced = set(remote_files)
+    ignored = [name for name in zip_file.namelist() if not name.endswith("/") and name not in synced]
+    if ignored:
+        click.echo("\n[IGNORE] Following file(s) on [remote] are excluded by .olignore and not synced")
+        for name in ignored:
+            click.echo("\t%s" % name)
+
+
+def ignored_history(state, rules, zip_file):
+    """
+    The sync history of files .olignore excludes, kept while the file exists on either side, so that including it
+    again later doesn't look like a conflict
+    Params: state, the sync state before the sync; rules, from read_olignore; zip_file, the project zip
+    Returns: {path: state entry}
+    """
+    remote = set(zip_file.namelist())
+    return {
+        path: entry
+        for path, entry in state.items()
+        if is_ignored(path, rules) and (path in remote or os.path.isfile(path))
+    }
+
+
+def parse_olignore_line(line):
+    """
+    Parse one line of .olignore: a leading `!` includes files again that earlier lines exclude (as in .gitignore),
+    `\\!` stands for a literal `!`
+    Params: line, without line break and trailing whitespace
+    Returns: (negated, pattern), the pattern without a leading "./" ("./main.tex" and "main.tex" are the same file, #72)
+    """
+    negated = line.startswith("!")
+    if negated or line.startswith("\\!"):
+        line = line[1:]
+    return negated, line.removeprefix("./")
+
+
+def is_ignored(path, rules):
+    """
+    Whether .olignore excludes a file; the last matching pattern decides. Matching ignores case, as Overleaf does for
+    folder names (and macOS and Windows usually do for file names), so `chapters/*` also covers `Chapters/intro.tex`
+    Params: path, relative to the sync folder; rules, (negated, pattern) tuples from read_olignore
+    Returns: True if the file must not be synced
+    """
+    path = path.lower()
+    ignored = False
+    for negated, pattern in rules:
+        if fnmatch.fnmatchcase(path, pattern.lower()):
+            ignored = not negated
+    return ignored
 
 
 if __name__ == "__main__":

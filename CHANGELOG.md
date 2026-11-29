@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `.olignore` lines starting with `!` include files again that earlier lines exclude (the only `.gitignore` syntax
+  `.olignore` follows); the last matching line decides, and `\!` matches a literal `!`. For example, `*` followed by
+  `!main.tex` syncs only `main.tex` (#72).
+
+### Changed
+
+- **If you already have an `.olignore`:** it now applies to files on Overleaf too. Files it excludes are no longer
+  downloaded (`-r` and two-way sync), even ones a collaborator added (e.g. `*.pdf` now also skips
+  `figures/plot.pdf`), and `-l` no longer offers to delete them on Overleaf. Each sync lists the files on Overleaf
+  that `.olignore` excludes. Their sync history is kept while the file exists on either side (#72).
+- `.olignore` patterns ignore case, so `chapters/*` also covers a `Chapters/` folder on Overleaf. Trailing whitespace
+  in a line is ignored, and the file is read as UTF-8 with or without a byte order mark (#72).
+
 ## [2.0.1] - 2026-10-28
 
 Bug fixes: safer downloads, uploads and sync history, and clearer errors instead of silent failures. Thanks to @lepotatoguy,
@@ -155,6 +172,7 @@ Thanks also to everyone whose earlier pull requests worked on these problems whi
 
 Last release before the 2.0 rework.
 
+[Unreleased]: https://github.com/moritzgloeckl/overleaf-sync/compare/v2.0.1...HEAD
 [2.0.1]: https://github.com/moritzgloeckl/overleaf-sync/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/moritzgloeckl/overleaf-sync/compare/aa62165...v2.0.0
 [2.0.0rc1]: https://github.com/moritzgloeckl/overleaf-sync/compare/v2.0.0a4...v2.0.0rc1
