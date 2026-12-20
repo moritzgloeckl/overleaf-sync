@@ -135,13 +135,24 @@ class OverleafClient(object):
         Get the CSRF token from the project dashboard, e.g. after logging in with a cookie copied from a browser
         Returns: the CSRF token, or None if the session cookie is not (or no longer) valid
         """
+        account = self.fetch_account()
+        return None if account is None else account["csrf"]
+
+    def fetch_account(self):
+        """
+        Check the session on the project dashboard and get its CSRF token and the account's email address
+        Returns: {"csrf": ..., "email": ...} (email None if the server doesn't show it), or None if the session cookie
+                 is not (or no longer) valid
+        """
         projects_page = _request("GET", self._url(PROJECT_PATH), cookies=self._cookie, allow_redirects=False)
         if not projects_page.ok or projects_page.is_redirect:
             return None
-        csrf_tag = BeautifulSoup(projects_page.content, "html.parser").find("meta", {"name": "ol-csrfToken"})
+        page = BeautifulSoup(projects_page.content, "html.parser")
+        csrf_tag = page.find("meta", {"name": "ol-csrfToken"})
         if csrf_tag is None:
             return None
-        return csrf_tag.get("content")
+        email_tag = page.find("meta", {"name": "ol-usersEmail"})
+        return {"csrf": csrf_tag.get("content"), "email": email_tag.get("content") if email_tag else None}
 
     def all_projects(self):
         """
