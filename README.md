@@ -1,27 +1,46 @@
-# Overleaf-Sync
-### Easy Overleaf Two-Way Synchronization
+<div align="center">
 
-![Made In Austria](https://img.shields.io/badge/Made%20in-Austria-%23ED2939.svg) ![PyPI - License](https://img.shields.io/pypi/l/overleaf-sync.svg) ![PyPI](https://img.shields.io/pypi/v/overleaf-sync.svg) ![PyPI - Python Version](https://img.shields.io/pypi/pyversions/overleaf-sync.svg)
+# overleaf-sync
 
-Sync your Overleaf projects with a folder on your computer, in both directions. No paid Overleaf account, Git or Dropbox needed.
+**Two-way sync between Overleaf and a folder on your computer.**
 
-- Edit your `.tex` files (and figures, bibliographies, …) locally with any editor, then sync them to Overleaf
-- Get the changes you or your co-authors made on Overleaf
-- Changes on both sides are detected per file; **nothing is overwritten without asking**
-- Works with free accounts on overleaf.com and with self-hosted Overleaf servers
-- Never sees or stores your password: you log in on Overleaf's own login page, and only the session cookie is kept
+Write LaTeX in your own editor, keep the folder in Git, work on a plane,
+and your co-authors on Overleaf still see every change.
+No paid Overleaf plan, no Dropbox, no Git bridge.
 
-----
+[![PyPI](https://img.shields.io/pypi/v/overleaf-sync?color=4f8a3c&label=PyPI)](https://pypi.org/project/overleaf-sync/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-4f8a3c)](https://pypi.org/project/overleaf-sync/)
+[![CI](https://github.com/moritzgloeckl/overleaf-sync/actions/workflows/ci.yml/badge.svg?branch=master&event=push)](https://github.com/moritzgloeckl/overleaf-sync/actions/workflows/ci.yml)
+[![Downloads](https://img.shields.io/pypi/dm/overleaf-sync?color=4f8a3c)](https://pypistats.org/packages/overleaf-sync)
+[![License: MIT](https://img.shields.io/pypi/l/overleaf-sync?color=4f8a3c)](LICENSE)
+[![Made in Austria](https://img.shields.io/badge/Made%20in-Austria-%23ED2939.svg)](#)
+
+[Installation](#installation) · [Quick start](#quick-start) · [Logging in](#logging-in) · [Syncing](#syncing) · [Troubleshooting](#troubleshooting)
+
+<img src="https://raw.githubusercontent.com/moritzgloeckl/overleaf-sync/master/docs/demo/demo.gif" alt="Running ols in a project folder: a file changed on Overleaf is downloaded, two local changes are uploaded, and for main.tex, which changed on both sides, ols asks which version to keep" width="780">
+
+</div>
+
+## Why overleaf-sync?
+
+- 🔁 **Really two-way**: local edits go up, your co-authors' edits come down, all in a single `ols` run.
+- 🛡️ **Never overwrites blindly**: every file's last synced state is remembered. If a file changed on both sides, you decide.
+- 🆓 **Works with free accounts**: no premium plan needed, on overleaf.com and on [self-hosted Overleaf](#self-hosted-overleaf-servers).
+- 🔐 **Never sees your password**: you log in on Overleaf's own page, or [reuse your browser's session](#login-with-your-browsers-session). Only the session cookie is kept.
+- 🧰 **Your tools, your workflow**: anything that works on files (VS Code, Vim, Emacs, Git, grammar checkers, your own scripts) works on your project.
+- 🙈 **Keep junk out**: `.aux`, `.log` and other build files stay local with an [`.olignore`](#excluding-files-olignore).
 
 ## Installation
 
 overleaf-sync needs Python 3.11 or newer and is available on [PyPI](https://pypi.org/project/overleaf-sync/):
 
-```
+```sh
 pip install "overleaf-sync[gui]"
+# or, as an isolated tool:
+pipx install "overleaf-sync[gui]"
 ```
 
-The `gui` extra installs the login window (Qt via PySide6). Without it, everything works except the login window; log in with [`ols login --cookie`](#login-without-the-login-window) instead. [pipx](https://pipx.pypa.io/) works too: `pipx install "overleaf-sync[gui]"`.
+The `gui` extra installs the login window (Qt via PySide6). Without it, everything works except the login window; log in with [`ols login --cookie`](#login-without-the-login-window) instead.
 
 The command is called `ols`. If another program named `ols` is already on your `PATH`, use `overleaf-sync` instead; it is the same command.
 
@@ -29,19 +48,22 @@ The command is called `ols`. If another program named `ols` is already on your `
 
 1. Create the project on [Overleaf](https://www.overleaf.com/project), e.g. `thesis` (overleaf-sync can't create projects).
 2. Create a folder with the same name and go there:
-   ```
+   ```sh
    mkdir thesis && cd thesis
    ```
 3. Log in once (opens Overleaf's login page in a small window):
-   ```
+   ```sh
    ols login
    ```
 4. Sync:
-   ```
+   ```sh
    ols
    ```
 
-Run `ols` again whenever you want to sync. If the folder name differs from the project name, pass the project name with `-n "My Project"`.
+That's it. Run `ols` again whenever you want to sync. If the folder name differs from the project name, pass the project name with `-n "My Project"`.
+
+> [!TIP]
+> Logging in with Google or another single sign-on? Skip the login window and reuse your browser's session: [`ols login --browser`](#login-with-your-browsers-session).
 
 ## Logging in
 
@@ -51,13 +73,14 @@ ols login [--auth-file PATH] [--server URL] [--browser [NAME] | --cookie]
 
 `ols login` opens Overleaf's real login page in a small window. You log in there, as in a browser (including captchas), and your password goes directly to Overleaf. overleaf-sync then stores only the session cookie and the CSRF token in `.olauth` in the current folder. The file is readable only by you and is never synced to Overleaf. Use `--auth-file` to keep it somewhere else; all commands accept the same option.
 
-Keep `.olauth` private: anyone with this file can access your Overleaf account until the session ends. To end it, use *Clear sessions* in your Overleaf account settings (if you logged in with `--browser` or `--cookie`, logging out in that browser works too).
+> [!IMPORTANT]
+> Keep `.olauth` private: anyone with this file can access your Overleaf account until the session ends. To end it, use *Clear sessions* in your Overleaf account settings (if you logged in with `--browser` or `--cookie`, logging out in that browser works too).
 
 ### Login with your browser's session
 
 The login window is a separate browser that doesn't know your normal browser's session, so you have to log in there again, e.g. with your Google account. If you're already logged in to Overleaf in your browser, reuse that session instead:
 
-```
+```sh
 pip install "overleaf-sync[browser]"
 ols login --browser chrome
 ```
@@ -73,7 +96,12 @@ Which one should be used? [1]:
 
 The same account logged in in several places is listed once. Without a terminal (e.g. in a script), the first one is used and the others are listed. overleaf-sync reads only Overleaf's session cookies from the browser (via [browser-cookie3](https://github.com/borisbabic/browser_cookie3)), checks that they work, and stores them in `.olauth` like the login window does. This also works for single sign-on accounts and self-hosted servers (`--server`), and doesn't need the `gui` extra.
 
+<details>
+<summary><b>macOS Keychain, Safari and Windows notes</b></summary>
+
 Some browsers protect their cookies: on macOS, Chromium-based browsers ask for your Keychain password (once for each browser `ols login --browser` opens), and Safari needs *Full Disk Access* for the terminal. In the Keychain dialog, click **Allow**, not *Always Allow*: *Always Allow* adds `/usr/bin/security` to the access list of the browser's Keychain entry, and from then on any program can read the browser's cookie key through it without asking. Chrome and Edge on Windows encrypt their cookies so that only the browser itself can read them; use Firefox there, or copy the cookie yourself as described below.
+
+</details>
 
 ### Login without the login window
 
@@ -103,18 +131,25 @@ ols [-l | -r] [-n NAME] [-p PATH] [-i OLIGNORE] [--auth-file PATH] [--server URL
 | `--server` | [Self-hosted Overleaf server](#self-hosted-overleaf-servers) |
 | `-v`, `--verbose` | Show details when something goes wrong |
 
-**Two-way sync.** overleaf-sync remembers what every file looked like after the last sync, in `.olsync-state.json` in the sync folder (it stays local). That way it knows on which side a file changed:
+### Two-way sync
 
-- changed locally → uploaded to Overleaf
-- changed on Overleaf → downloaded
-- changed on both sides → you're asked whether to keep the local version, keep the Overleaf version, or skip the file (skipped files come up again next time)
-- new files on either side are copied to the other side
+overleaf-sync remembers what every file looked like after the last sync, in `.olsync-state.json` in the sync folder (it stays local). That way it knows on which side a file changed:
+
+| The file … | What `ols` does |
+|---|---|
+| changed locally | ⬆️ uploads it to Overleaf |
+| changed on Overleaf | ⬇️ downloads it |
+| changed on both sides | ❓ asks: keep the local version, keep the Overleaf version, or skip it (skipped files come up again next time) |
+| is new on one side | ➡️ copies it to the other side |
 
 On the very first sync there's no history yet, so you're asked about every file that differs between your folder and Overleaf.
 
-**One-way sync (`-l`, `-r`).** These use the same history: a file is only overwritten without asking if the other side didn't change it since the last sync. They also handle files deleted on one side: you can delete them on the other side as well, restore them, or ignore them. (Two-way sync never deletes files.)
+### One-way sync (`-l`, `-r`)
 
-Example output of a two-way sync:
+These use the same history: a file is only overwritten without asking if the other side didn't change it since the last sync. They also handle files deleted on one side: you can delete them on the other side as well, restore them, or ignore them. (Two-way sync never deletes files.)
+
+<details>
+<summary>Example output of a two-way sync</summary>
 
 ```
 Syncing files between [local] and [remote]
@@ -133,11 +168,13 @@ Syncing files between [local] and [remote]
 ✅  Synced files between [local] and [remote]
 ```
 
+</details>
+
 ### Excluding files (`.olignore`)
 
 Put [`fnmatch`](https://docs.python.org/3/library/fnmatch.html) patterns, one per line, into a file called `.olignore` in the sync folder to keep local files off Overleaf, e.g. build output:
 
-```
+```gitignore
 *.aux
 *.log
 out/*
@@ -161,7 +198,7 @@ $ ols list
 
 overleaf-sync works with self-hosted Overleaf servers too. It is tested against Overleaf Community Edition; Server Pro shares its code and should work as well, but is untested. Log in with the server's URL:
 
-```
+```sh
 ols login --server https://overleaf.example.com
 ```
 
@@ -179,7 +216,8 @@ The server is stored with the login, so `ols`, `ols list` and `ols download` use
 - **A change you just made in Overleaf's web editor isn't picked up**: give Overleaf a moment to save it, then sync again.
 - **Something else**: run the command with `-v` and [open an issue](https://github.com/moritzgloeckl/overleaf-sync/issues) with the output. overleaf-sync uses Overleaf's website like a browser does, not an official API, so changes on Overleaf's side can break it.
 
-## Migrating from 1.x
+<details>
+<summary><b>Migrating from 1.x</b></summary>
 
 - Python 3.11 or newer is required.
 - Install with `pip install "overleaf-sync[gui]"`; the login window is now an optional extra.
@@ -187,13 +225,27 @@ The server is stored with the login, so `ols`, `ols list` and `ols download` use
 - `--store-path` is now called `--auth-file` (the old name still works for now, and `ols login --path` too).
 - The first two-way sync asks about every file that differs between your folder and Overleaf, because there's no sync history yet. After that, only real conflicts are asked about.
 
+</details>
+
 ## Contributing
 
-Pull requests and issues are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup and the tests, and [CHANGELOG.md](CHANGELOG.md) for what changed.
+Pull requests and issues are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup and the tests, and [CHANGELOG.md](CHANGELOG.md) for what changed. If overleaf-sync saves you time, a ⭐ helps others find it.
+
+<a href="https://github.com/moritzgloeckl/overleaf-sync/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=moritzgloeckl/overleaf-sync" alt="Contributors">
+</a>
 
 ## Disclaimer
+
+overleaf-sync is an independent project, not affiliated with or endorsed by Overleaf. It uses Overleaf's website like a browser does, not an official API.
+
+<details>
+<summary>Full disclaimer</summary>
+
 THE AUTHOR OF THIS SOFTWARE AND THIS SOFTWARE IS NOT ENDORSED BY, DIRECTLY AFFILIATED WITH, MAINTAINED, AUTHORIZED, OR SPONSORED BY OVERLEAF OR WRITELATEX LIMITED. ALL PRODUCT AND COMPANY NAMES ARE THE REGISTERED TRADEMARKS OF THEIR ORIGINAL OWNERS. THE USE OF ANY TRADE NAME OR TRADEMARK IS FOR IDENTIFICATION AND REFERENCE PURPOSES ONLY AND DOES NOT IMPLY ANY ASSOCIATION WITH THE TRADEMARK HOLDER OF THEIR PRODUCT BRAND.
 
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 THIS SOFTWARE WAS DESIGNED TO BE USED ONLY FOR RESEARCH PURPOSES. THIS SOFTWARE COMES WITH NO WARRANTIES OF ANY KIND WHATSOEVER. USE IT AT YOUR OWN RISK! IF THESE TERMS ARE NOT ACCEPTABLE, YOU AREN'T ALLOWED TO USE THE CODE.
+
+</details>

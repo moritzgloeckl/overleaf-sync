@@ -22,6 +22,7 @@ tests/
   unit/               # default `pytest` run, no network
   integration/        # `pytest -m integration`: local Overleaf CE in Docker (compose.yml)
   smoke/              # `pytest -m smoke`: overleaf.com with a real session, local only
+docs/demo/            # README demo GIF: `vhs docs/demo/demo.tape` runs the real CLI against a folder standing in for Overleaf
 pyproject.toml        # [project] metadata (flit_core backend), dependencies + extras, pytest/ruff config
 .github/workflows/    # ci.yml (lint, unit matrix, build, integration), release.yml (PyPI via Trusted Publishing)
 ```
