@@ -237,15 +237,11 @@ Pull requests and issues are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for
 
 ## Disclaimer
 
-overleaf-sync is an independent project, not affiliated with or endorsed by Overleaf. It uses Overleaf's website like a browser does, not an official API.
+**overleaf-sync is an unofficial, independent project.** It is not affiliated with, endorsed, sponsored, authorized or maintained by Overleaf or its owners. "Overleaf" and all other product and company names are trademarks or registered trademarks of their respective owners; they are used here only to identify the service this tool works with.
 
-<details>
-<summary>Full disclaimer</summary>
+- **Unofficial interface.** overleaf-sync uses Overleaf's website the way a browser does, not an official API. Overleaf can change its website at any time, and overleaf-sync may then stop working or behave unexpectedly.
+- **Your account, your responsibility.** You use overleaf-sync with your own account and are responsible for complying with the terms of service of the Overleaf server you use (overleaf.com or a self-hosted server).
+- **Keep backups.** overleaf-sync writes and overwrites files on both sides, and in one-way mode deletes them after asking. Keep backups of important work, e.g. a Git repository of the local folder, and Overleaf's project history.
+- **Your data.** overleaf-sync sends your files and your session only to the Overleaf server you use. It stores the session in `.olauth` on your computer and collects no telemetry.
 
-THE AUTHOR OF THIS SOFTWARE AND THIS SOFTWARE IS NOT ENDORSED BY, DIRECTLY AFFILIATED WITH, MAINTAINED, AUTHORIZED, OR SPONSORED BY OVERLEAF OR WRITELATEX LIMITED. ALL PRODUCT AND COMPANY NAMES ARE THE REGISTERED TRADEMARKS OF THEIR ORIGINAL OWNERS. THE USE OF ANY TRADE NAME OR TRADEMARK IS FOR IDENTIFICATION AND REFERENCE PURPOSES ONLY AND DOES NOT IMPLY ANY ASSOCIATION WITH THE TRADEMARK HOLDER OF THEIR PRODUCT BRAND.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
-THIS SOFTWARE WAS DESIGNED TO BE USED ONLY FOR RESEARCH PURPOSES. THIS SOFTWARE COMES WITH NO WARRANTIES OF ANY KIND WHATSOEVER. USE IT AT YOUR OWN RISK! IF THESE TERMS ARE NOT ACCEPTABLE, YOU AREN'T ALLOWED TO USE THE CODE.
-
-</details>
+THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, INCLUDING LOSS OF DATA, LOSS OF ACCESS TO AN ACCOUNT OR ANY CONSEQUENCES UNDER A THIRD PARTY'S TERMS OF SERVICE, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OF OR OTHER DEALINGS IN THE SOFTWARE. NOTHING IN THIS DISCLAIMER EXCLUDES OR LIMITS ANY LIABILITY THAT CANNOT BE EXCLUDED OR LIMITED UNDER APPLICABLE LAW. THE FULL TERMS ARE IN THE [MIT LICENSE](LICENSE).
