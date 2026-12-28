@@ -32,9 +32,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-15-intel, windows-latest]
         python-version: ["3.11", "3.12", "3.13", "3.14"]
-        # macOS only with the newest Python: since 2026-12 GitHub's macOS runners rarely take more than one job of a
-        # run ("not acquired by Runner ... even after multiple attempts"), and the others are cancelled after 15
-        # minutes. Every Python version still runs on Linux and Windows.
+        # macOS on Intel (macos-15-intel), and only with the newest Python: since 2026-12 GitHub's arm64 macOS
+        # runners (macos-latest) often take no job at all ("not acquired by Runner ... even after multiple attempts")
+        # and cancel it after 15 minutes. Move back to macos-latest once that is over, and before GitHub retires the
+        # Intel image. Every Python version still runs on Linux and Windows.
         exclude:
           - os: macos-15-intel
             python-version: "3.11"
