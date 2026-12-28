@@ -31,7 +31,7 @@ The tests are written with pytest and come in three kinds:
 
 | Kind | Command | Needs | Runs in CI |
 |---|---|---|---|
-| Unit tests (`tests/unit/`) | `pytest` | nothing | every PR, Python 3.11–3.14 on Linux, macOS and Windows |
+| Unit tests (`tests/unit/`) | `pytest` | nothing | every PR, Python 3.11–3.14 on Linux and Windows, 3.14 on macOS |
 | Integration tests (`tests/integration/`) | `pytest -m integration` | Docker | every PR |
 | Smoke tests (`tests/smoke/`) | `pytest -m smoke` | an overleaf.com session | never (local only) |
 
